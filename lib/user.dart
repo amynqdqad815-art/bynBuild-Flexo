@@ -259,11 +259,57 @@ class _OrdersTabState extends State<OrdersTab> {
       ]);
 }
 
+Future<void> redeemCard(BuildContext c) async {
+  final ctl = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: c,
+    builder: (d) => AlertDialog(
+      backgroundColor: kCard,
+      title: const Text('شحن ببطاقة رصيد'),
+      content: TextField(
+        controller: ctl,
+        autofocus: true,
+        textCapitalization: TextCapitalization.characters,
+        decoration: const InputDecoration(labelText: 'أدخل رمز البطاقة'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')),
+        ElevatedButton(onPressed: () => Navigator.pop(d, true), child: const Text('شحن')),
+      ],
+    ),
+  );
+  if (ok != true || !c.mounted) return;
+  if (ctl.text.trim().length < 8) return toast(c, 'رمز البطاقة غير صحيح', err: true);
+  try {
+    final r = await sb.rpc('redeem_card', params: {'p_code': ctl.text.trim()}) as Map;
+    if (!c.mounted) return;
+    final st = r['status'];
+    if (st == 'ok') {
+      toast(c, 'تمت إضافة ${dzd(r['amount'])} إلى رصيدك');
+    } else if (st == 'used') {
+      toast(c, 'هذه البطاقة مستعملة مسبقاً', err: true);
+    } else if (st == 'locked') {
+      toast(c, 'محاولات خاطئة كثيرة، حاول بعد 15 دقيقة', err: true);
+    } else {
+      toast(c, 'رمز البطاقة غير صحيح', err: true);
+    }
+  } catch (e) {
+    if (c.mounted) toast(c, errMsg(e), err: true);
+  }
+}
+
 class WalletTab extends StatelessWidget {
   const WalletTab({super.key});
   @override
   Widget build(BuildContext context) => Column(children: [
         ProfileStream(builder: (c, p) => Padding(padding: const EdgeInsets.all(16), child: balanceCard(p['balance']))),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(onPressed: () => redeemCard(context), icon: const Icon(Icons.card_giftcard), label: const Text('شحن ببطاقة رصيد')),
+          ),
+        ),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16),
           child: Align(alignment: AlignmentDirectional.centerStart, child: Text('سجل المعاملات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),

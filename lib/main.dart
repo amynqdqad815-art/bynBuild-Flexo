@@ -61,6 +61,7 @@ String errMsg(Object e) {
     'user_not_found': 'المستخدم غير موجود',
     'negative_balance': 'رصيد المستخدم لا يكفي للخصم',
     'invalid_phone': 'رقم الهاتف غير صحيح',
+    'invalid_amount': 'المبلغ أو العدد غير صحيح',
   };
   for (final k in m.keys) {
     if (s.contains(k)) return m[k]!;

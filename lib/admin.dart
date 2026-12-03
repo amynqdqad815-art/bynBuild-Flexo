@@ -57,6 +57,11 @@ class _AdminHomeState extends State<AdminHome> {
           title: const Logo(size: 22),
           actions: [
             IconButton(
+              tooltip: 'بطاقات الرصيد',
+              icon: const Icon(Icons.card_giftcard),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CardsPage())),
+            ),
+            IconButton(
               icon: const Icon(Icons.logout),
               onPressed: () async {
                 adminMode.value = false;
@@ -576,6 +581,134 @@ class OrderPage extends StatelessWidget {
             ]);
           },
         ),
+      );
+}
+
+// ---------------- بطاقات الرصيد ----------------
+String fmtCode(String s) => RegExp('.{1,4}').allMatches(s).map((m) => m[0]!).join('-');
+
+Future<void> createCards(BuildContext c) async {
+  final am = TextEditingController(), n = TextEditingController(text: '1');
+  final ok = await showDialog<bool>(
+    context: c,
+    builder: (d) => AlertDialog(
+      backgroundColor: kCard,
+      title: const Text('إنشاء بطاقات رصيد'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: am, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'قيمة البطاقة (دج)')),
+        const SizedBox(height: 10),
+        TextField(controller: n, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'عدد البطاقات (1 - 100)')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')),
+        ElevatedButton(onPressed: () => Navigator.pop(d, true), child: const Text('إنشاء')),
+      ],
+    ),
+  );
+  if (ok != true || !c.mounted) return;
+  final a = double.tryParse(am.text.trim().replaceAll(',', '.'));
+  final k = int.tryParse(n.text.trim());
+  if (a == null || a <= 0 || k == null || k < 1 || k > 100) return toast(c, 'أدخل قيمة وعدداً صحيحين', err: true);
+  await run(c, () async {
+    final r = await sb.rpc('admin_create_cards', params: {'p_amount': a, 'p_count': k});
+    final codes = (r as List).map((e) => fmtCode('$e')).toList();
+    if (!c.mounted) return;
+    final text = codes.join('\n');
+    await showDialog<void>(
+      context: c,
+      builder: (d) => AlertDialog(
+        backgroundColor: kCard,
+        title: Text('تم إنشاء ${codes.length} بطاقة (${dzd(a)})'),
+        content: SingleChildScrollView(child: SelectableText(text, style: const TextStyle(fontSize: 16, letterSpacing: 1, height: 1.8))),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: text));
+              toast(c, 'تم نسخ الرموز');
+            },
+            child: const Text('نسخ الكل'),
+          ),
+          ElevatedButton(onPressed: () => Navigator.pop(d), child: const Text('تم')),
+        ],
+      ),
+    );
+  });
+}
+
+class CardsPage extends StatefulWidget {
+  const CardsPage({super.key});
+  @override
+  State<CardsPage> createState() => _CardsPageState();
+}
+
+class _CardsPageState extends State<CardsPage> {
+  String f = 'all';
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+          title: const Text('بطاقات الرصيد'),
+          actions: [IconButton(icon: const Icon(Icons.add), onPressed: () => createCards(context))],
+        ),
+        body: Column(children: [
+          SizedBox(
+            height: 52,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(8),
+              children: [
+                for (final e in {'all': 'الكل', 'free': 'غير مستعملة', 'used': 'مستعملة'}.entries)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: ChoiceChip(label: Text(e.value), selected: f == e.key, selectedColor: kRed, onSelected: (_) => setState(() => f = e.key)),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: LiveList(
+              make: () => sb.from('cards').stream(primaryKey: ['id']).order('created_at', ascending: false),
+              empty: 'لا توجد بطاقات، اضغط + لإنشاء بطاقات',
+              builder: (c, l) {
+                final x = l.where((r) => f == 'all' || (f == 'used') == (r['used_at'] != null)).toList();
+                if (x.isEmpty) return const Center(child: Text('لا توجد نتائج', style: TextStyle(color: Colors.grey)));
+                return ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  itemCount: x.length,
+                  itemBuilder: (c, i) {
+                    final r = x[i];
+                    final used = r['used_at'] != null;
+                    return box(
+                      onTap: () {
+                        Clipboard.setData(ClipboardData(text: fmtCode('${r['code']}')));
+                        toast(c, 'تم نسخ الرمز');
+                      },
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(fmtCode('${r['code']}'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, letterSpacing: 1, color: used ? Colors.grey : Colors.white, decoration: used ? TextDecoration.lineThrough : null)),
+                            const SizedBox(height: 4),
+                            Text('${dzd(r['amount'])}  •  ${used ? 'استُعملت ${fmtDate(r['used_at'])}' : 'غير مستعملة'}', style: TextStyle(color: used ? Colors.orange : Colors.green, fontSize: 12)),
+                          ]),
+                        ),
+                        if (!used)
+                          IconButton(
+                            icon: const Icon(Icons.delete, color: kRed),
+                            onPressed: () async {
+                              if (await confirm(c, 'حذف البطاقة', 'سيتم حذف هذه البطاقة نهائياً.') && c.mounted) {
+                                await run(c, () async {
+                                  await sb.from('cards').delete().eq('id', r['id']);
+                                }, ok: 'تم الحذف');
+                              }
+                            },
+                          ),
+                      ]),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ]),
       );
 }
 
