@@ -18,10 +18,11 @@ jobs:
           cache: true
       - name: Generate Android platform
         run: |
-          mkdir -p /tmp/src && cp -r lib pubspec.yaml /tmp/src/
+          mkdir -p /tmp/src && cp -r lib assets android_res pubspec.yaml /tmp/src/
           flutter create --platforms=android --project-name flexo --org com.flexo .
           rm -rf test lib
           cp -r /tmp/src/lib . && cp /tmp/src/pubspec.yaml .
+          cp -r /tmp/src/android_res/. android/app/src/main/res/
           M=android/app/src/main/AndroidManifest.xml
           grep -q android.permission.INTERNET $M || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' $M
           sed -i 's#android:label="[^"]*"#android:label="FLEXO"#' $M

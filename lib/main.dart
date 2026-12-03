@@ -160,14 +160,18 @@ class Logo extends StatelessWidget {
   final double size;
   const Logo({super.key, this.size = 28});
   @override
-  Widget build(BuildContext context) => Text('FLEXO',
-      style: TextStyle(
-        fontSize: size,
-        fontWeight: FontWeight.w900,
-        letterSpacing: 3,
-        color: kRed,
-        shadows: [Shadow(color: kRed.withOpacity(.6), blurRadius: 14)],
-      ));
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Image.asset('assets/logo.png', height: size * 1.3, width: size * 1.3),
+        SizedBox(width: size * .3),
+        Text('FLEXO',
+            style: TextStyle(
+              fontSize: size,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 3,
+              color: kRed,
+              shadows: [Shadow(color: kRed.withOpacity(.6), blurRadius: 14)],
+            )),
+      ]);
 }
 
 class LiveList extends StatefulWidget {
