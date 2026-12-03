@@ -298,7 +298,7 @@ class FlexoApp extends StatelessWidget {
           navigationBarTheme: NavigationBarThemeData(backgroundColor: kCard, indicatorColor: kRed.withOpacity(.3)),
         ),
         home: ready
-            ? const AuthGate()
+            ? const SplashPage()
             : const Scaffold(
                 body: Center(
                   child: Padding(
@@ -308,6 +308,75 @@ class FlexoApp extends StatelessWidget {
                   ),
                 ),
               ),
+      );
+}
+
+class SplashPage extends StatefulWidget {
+  const SplashPage({super.key});
+  @override
+  State<SplashPage> createState() => _SplashPageState();
+}
+
+class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..forward();
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 2400), () {
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        PageRouteBuilder(
+          pageBuilder: (_, __, ___) => const AuthGate(),
+          transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
+          transitionDuration: const Duration(milliseconds: 500),
+        ),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: AnimatedBuilder(
+            animation: c,
+            builder: (_, __) {
+              final s = Curves.easeOutBack.transform(c.value);
+              final o = Curves.easeIn.transform(c.value).clamp(0.0, 1.0).toDouble();
+              return Opacity(
+                opacity: o,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Transform.scale(
+                    scale: .5 + .5 * s,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(32),
+                        boxShadow: [BoxShadow(color: kRed.withOpacity(.5), blurRadius: 40)],
+                      ),
+                      child: Image.asset('assets/logo.png', width: 130, height: 130),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  const Text('FLEXO', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w900, letterSpacing: 6, color: kRed)),
+                  const SizedBox(height: 8),
+                  const Text('عروض الإنترنت وشحن الرصيد', style: TextStyle(color: Colors.grey)),
+                  const SizedBox(height: 32),
+                  SizedBox(
+                    width: 140,
+                    child: LinearProgressIndicator(value: c.value, color: kRed, backgroundColor: kCard2, minHeight: 3),
+                  ),
+                ]),
+              );
+            },
+          ),
+        ),
       );
 }
 
