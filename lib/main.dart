@@ -178,7 +178,8 @@ class LiveList extends StatefulWidget {
   final Stream<List<Json>> Function() make;
   final Widget Function(BuildContext, List<Json>) builder;
   final String empty;
-  const LiveList({super.key, required this.make, required this.builder, this.empty = 'لا توجد بيانات'});
+  final List<Json> Function()? cached;
+  const LiveList({super.key, required this.make, required this.builder, this.empty = 'لا توجد بيانات', this.cached});
   @override
   State<LiveList> createState() => _LiveListState();
 }
@@ -189,6 +190,24 @@ class _LiveListState extends State<LiveList> {
   Widget build(BuildContext context) => StreamBuilder<List<Json>>(
         stream: s,
         builder: (c, snap) {
+          final cache = widget.cached?.call() ?? <Json>[];
+          if (snap.hasError && cache.isNotEmpty) {
+            return Column(children: [
+              Container(
+                width: double.infinity,
+                color: Colors.orange.shade900,
+                padding: const EdgeInsets.all(8),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Icon(Icons.wifi_off, size: 16),
+                  const SizedBox(width: 8),
+                  const Text('لا يوجد اتصال، هذه عروض محفوظة'),
+                  TextButton(onPressed: () => setState(() => s = widget.make()), child: const Text('تحديث')),
+                ]),
+              ),
+              Expanded(child: widget.builder(c, cache)),
+            ]);
+          }
+          if (!snap.hasData && !snap.hasError && cache.isNotEmpty) return widget.builder(c, cache);
           if (snap.hasError) {
             return Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [

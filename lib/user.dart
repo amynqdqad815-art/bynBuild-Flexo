@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'cache.dart';
 import 'main.dart';
 
 class UserHome extends StatefulWidget {
@@ -48,28 +49,21 @@ class OffersTab extends StatelessWidget {
           child: LiveList(
             make: () => sb.from('offers').stream(primaryKey: ['id']).eq('status', 'active').order('price'),
             empty: 'لا توجد عروض متاحة حالياً',
-            builder: (c, l) => ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              itemCount: l.length,
-              itemBuilder: (c, i) => OfferCard(l[i]),
-            ),
+            cached: loadOffers,
+            builder: (c, l) {
+              saveOffers(l);
+              return ListView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                itemCount: l.length,
+                itemBuilder: (c, i) => OfferCard(l[i]),
+              );
+            },
           ),
         ),
       ]);
 }
 
-Widget offerImage(String? url, {double h = 140}) {
-  final ph = Container(height: h, width: double.infinity, color: kCard2, child: const Icon(Icons.wifi, size: 48, color: kRed));
-  if (url == null || url.isEmpty) return ph;
-  return Image.network(
-    url,
-    height: h,
-    width: double.infinity,
-    fit: BoxFit.cover,
-    errorBuilder: (_, __, ___) => ph,
-    loadingBuilder: (c, w, p) => p == null ? w : SizedBox(height: h, child: const Center(child: CircularProgressIndicator(color: kRed))),
-  );
-}
+Widget offerImage(String? url, {double h = 140}) => CachedImg(url: url, h: h);
 
 Widget infoChip(IconData i, String t) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -253,6 +247,16 @@ class _ProfileTabState extends State<ProfileTab> {
             TextField(controller: nameC, decoration: const InputDecoration(labelText: 'الاسم', prefixIcon: Icon(Icons.badge))),
             const SizedBox(height: 12),
             ElevatedButton(onPressed: busy ? null : save, child: const Text('حفظ')),
+            ValueListenableBuilder<bool>(
+              valueListenable: dataSaver,
+              builder: (c, v, _) => SwitchListTile(
+                value: v,
+                activeColor: kRed,
+                title: const Text('وضع توفير البيانات'),
+                subtitle: const Text('عدم تحميل صور جديدة'),
+                onChanged: setDataSaver,
+              ),
+            ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48), foregroundColor: kRed, side: const BorderSide(color: kRed)),
