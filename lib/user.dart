@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cache.dart';
 import 'main.dart';
+import 'privacy.dart';
 
 class UserHome extends StatefulWidget {
   const UserHome({super.key});
@@ -497,6 +498,13 @@ class _ProfileTabState extends State<ProfileTab> {
               onPressed: changePassword,
               icon: const Icon(Icons.key),
               label: const Text('تغيير كلمة المرور'),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PrivacyPage())),
+              icon: const Icon(Icons.privacy_tip_outlined),
+              label: const Text('سياسة الخصوصية'),
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(

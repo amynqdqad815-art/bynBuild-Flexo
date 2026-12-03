@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'admin.dart';
+import 'privacy.dart';
 import 'user.dart';
 
 const _url = String.fromEnvironment('SUPABASE_URL');
@@ -620,6 +621,7 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 ),
                 if (!widget.admin) ...[
+                  if (reg) const Text('بإنشاء حساب فإنك توافق على سياسة الخصوصية', style: TextStyle(color: Colors.grey, fontSize: 12)),
                   TextButton(
                     onPressed: () => setState(() => reg = !reg),
                     child: Text(reg ? 'لدي حساب؟ سجّل الدخول' : 'ليس لديك حساب؟ أنشئ حساباً'),
@@ -627,6 +629,10 @@ class _LoginPageState extends State<LoginPage> {
                   TextButton(
                     onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginPage(admin: true))),
                     child: const Text('دخول الإدارة', style: TextStyle(color: Colors.grey)),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PrivacyPage())),
+                    child: const Text('سياسة الخصوصية', style: TextStyle(color: Colors.grey)),
                   ),
                 ],
               ]),
