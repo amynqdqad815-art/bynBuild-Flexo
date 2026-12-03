@@ -10,5 +10,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   supabase_flutter: ^2.8.0
+dependency_overrides:
+  app_links: 6.3.2
 flutter:
   uses-material-design: true
