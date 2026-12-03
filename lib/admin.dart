@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'main.dart';
 import 'user.dart';
 
@@ -49,7 +50,7 @@ class AdminHome extends StatefulWidget {
 
 class _AdminHomeState extends State<AdminHome> {
   int i = 0;
-  static const pages = [UsersTab(), AdminOffersTab(), AdminOrdersTab(), BalancesTab()];
+  static const pages = [StatsTab(), UsersTab(), AdminOffersTab(), AdminOrdersTab(), BalancesTab()];
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
@@ -69,11 +70,109 @@ class _AdminHomeState extends State<AdminHome> {
           selectedIndex: i,
           onDestinationSelected: (v) => setState(() => i = v),
           destinations: const [
+            NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'الرئيسية'),
             NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'المستخدمون'),
             NavigationDestination(icon: Icon(Icons.local_offer_outlined), selectedIcon: Icon(Icons.local_offer), label: 'العروض'),
             NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'الطلبات'),
             NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'الأرصدة'),
           ],
+        ),
+      );
+}
+
+// ---------------- الإحصائيات ----------------
+class StatsTab extends StatefulWidget {
+  const StatsTab({super.key});
+  @override
+  State<StatsTab> createState() => _StatsTabState();
+}
+
+class _StatsTabState extends State<StatsTab> {
+  late Future<Json> fut = load();
+
+  Future<Json> load() async {
+    final u = await sb.from('profiles').select('balance');
+    final o = await sb.from('orders').select('amount,status,created_at');
+    final now = DateTime.now();
+    var today = 0;
+    num revenue = 0, bal = 0;
+    final by = <String, int>{for (final k in statusAr.keys) k: 0};
+    for (final r in o) {
+      final s = '${r['status']}';
+      by[s] = (by[s] ?? 0) + 1;
+      if (s == 'completed') revenue += (r['amount'] as num);
+      final d = DateTime.tryParse('${r['created_at']}')?.toLocal();
+      if (d != null && d.year == now.year && d.month == now.month && d.day == now.day) today++;
+    }
+    for (final r in u) {
+      bal += (r['balance'] as num);
+    }
+    return {'users': u.length, 'balance': bal, 'orders': o.length, 'today': today, 'revenue': revenue, 'by': by};
+  }
+
+  Widget stat(IconData i, String label, String v) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(16), border: Border.all(color: kCard2)),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(i, color: kRed),
+          const SizedBox(height: 6),
+          FittedBox(fit: BoxFit.scaleDown, child: Text(v, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900))),
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+        color: kRed,
+        onRefresh: () async {
+          setState(() => fut = load());
+          await fut.catchError((_) => <String, dynamic>{});
+        },
+        child: FutureBuilder<Json>(
+          future: fut,
+          builder: (c, s) {
+            if (s.hasError) {
+              return ListView(children: [
+                const SizedBox(height: 120),
+                Center(child: Text(errMsg(s.error!))),
+                Center(child: TextButton(onPressed: () => setState(() => fut = load()), child: const Text('إعادة المحاولة'))),
+              ]);
+            }
+            if (!s.hasData) return const Center(child: CircularProgressIndicator(color: kRed));
+            final d = s.data!;
+            final by = d['by'] as Map<String, int>;
+            return ListView(padding: const EdgeInsets.all(16), children: [
+              GridView.count(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: 2,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                childAspectRatio: 1.5,
+                children: [
+                  stat(Icons.people, 'المستخدمون', '${d['users']}'),
+                  stat(Icons.today, 'طلبات اليوم', '${d['today']}'),
+                  stat(Icons.receipt_long, 'إجمالي الطلبات', '${d['orders']}'),
+                  stat(Icons.hourglass_top, 'قيد الانتظار', '${by['pending']}'),
+                  stat(Icons.account_balance_wallet, 'أرصدة المستخدمين', dzd(d['balance'])),
+                  stat(Icons.payments, 'مبيعات مكتملة', dzd(d['revenue'])),
+                ],
+              ),
+              const SizedBox(height: 18),
+              const Text('الطلبات حسب الحالة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
+              for (final e in statusAr.entries)
+                box(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(children: [
+                    statusChip(e.key),
+                    const Spacer(),
+                    Text('${by[e.key]}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  ]),
+                ),
+              const Center(child: Text('اسحب للأسفل للتحديث', style: TextStyle(color: Colors.grey, fontSize: 12))),
+            ]);
+          },
         ),
       );
 }
@@ -278,7 +377,7 @@ class _OfferFormState extends State<OfferForm> {
   late final desc = TextEditingController(text: widget.offer?['description']);
   late final price = TextEditingController(text: widget.offer == null ? '' : '${widget.offer!['price']}');
   late final size = TextEditingController(text: widget.offer?['data_size']);
-  late final valid = TextEditingController(text: widget.offer?['validity']);
+  late final days = TextEditingController(text: widget.offer?['validity_days']?.toString() ?? '');
   late final img = TextEditingController(text: widget.offer?['image_url']);
   late bool active = (widget.offer?['status'] ?? 'active') == 'active';
   bool busy = false;
@@ -291,7 +390,8 @@ class _OfferFormState extends State<OfferForm> {
       'description': desc.text.trim(),
       'price': double.parse(price.text.trim().replaceAll(',', '.')),
       'data_size': size.text.trim(),
-      'validity': valid.text.trim(),
+      'validity': '${int.parse(days.text.trim())} يوم',
+      'validity_days': int.parse(days.text.trim()),
       'image_url': img.text.trim().isEmpty ? null : img.text.trim(),
       'status': active ? 'active' : 'disabled',
     };
@@ -341,7 +441,16 @@ class _OfferFormState extends State<OfferForm> {
             ),
             const SizedBox(height: 12),
             f(size, 'حجم الإنترنت (مثال: 20 GB)', req: true),
-            f(valid, 'مدة الصلاحية (مثال: 30 يوم)', req: true),
+            TextFormField(
+              controller: days,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'مدة الصلاحية بالأيام (مثال: 30)'),
+              validator: (v) {
+                final n = int.tryParse((v ?? '').trim());
+                return n == null || n <= 0 ? 'أدخل عدد أيام صحيحاً' : null;
+              },
+            ),
+            const SizedBox(height: 12),
             f(img, 'رابط صورة العرض (اختياري)', k: TextInputType.url),
             SwitchListTile(value: active, activeColor: kRed, title: const Text('العرض مفعّل'), onChanged: (v) => setState(() => active = v)),
             const SizedBox(height: 12),
@@ -436,6 +545,16 @@ class OrderPage extends StatelessWidget {
                   ),
                 ]),
               ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 44)),
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: '${o['target_phone']}'));
+                  toast(c, 'تم نسخ الرقم المستهدف');
+                },
+                icon: const Icon(Icons.copy, size: 18),
+                label: const Text('نسخ الرقم المستهدف'),
+              ),
+              const SizedBox(height: 10),
               if (isFinal)
                 const Padding(padding: EdgeInsets.all(8), child: Text('هذا الطلب منتهٍ ولا يمكن تغيير حالته.', style: TextStyle(color: Colors.grey)))
               else ...[

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cache.dart';
 import 'main.dart';
 
@@ -27,8 +29,14 @@ class _UserHomeState extends State<UserHome> {
       );
 }
 
-class OffersTab extends StatelessWidget {
+class OffersTab extends StatefulWidget {
   const OffersTab({super.key});
+  @override
+  State<OffersTab> createState() => _OffersTabState();
+}
+
+class _OffersTabState extends State<OffersTab> {
+  String q = '';
   @override
   Widget build(BuildContext context) => Column(children: [
         ProfileStream(
@@ -45,6 +53,13 @@ class OffersTab extends StatelessWidget {
             ]),
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: TextField(
+            onChanged: (v) => setState(() => q = v.trim()),
+            decoration: const InputDecoration(hintText: 'ابحث عن عرض', prefixIcon: Icon(Icons.search)),
+          ),
+        ),
         Expanded(
           child: LiveList(
             make: () => sb.from('offers').stream(primaryKey: ['id']).eq('status', 'active').order('price'),
@@ -52,10 +67,12 @@ class OffersTab extends StatelessWidget {
             cached: loadOffers,
             builder: (c, l) {
               saveOffers(l);
+              final f = l.where((o) => '${o['title']} ${o['data_size']} ${o['validity']}'.contains(q)).toList();
+              if (f.isEmpty) return const Center(child: Text('لا توجد نتائج', style: TextStyle(color: Colors.grey)));
               return ListView.builder(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                itemCount: l.length,
-                itemBuilder: (c, i) => OfferCard(l[i]),
+                itemCount: f.length,
+                itemBuilder: (c, i) => OfferCard(f[i]),
               );
             },
           ),
@@ -145,20 +162,98 @@ class OfferCard extends StatelessWidget {
       );
 }
 
-class OrdersTab extends StatelessWidget {
+class OrdersTab extends StatefulWidget {
   const OrdersTab({super.key});
+  @override
+  State<OrdersTab> createState() => _OrdersTabState();
+}
+
+class _OrdersTabState extends State<OrdersTab> {
+  String f = 'all';
+
+  Future<void> details(BuildContext c, Json o) => showModalBottomSheet(
+        context: c,
+        backgroundColor: kCard,
+        isScrollControlled: true,
+        builder: (s) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text('${o['offer_title'] ?? 'عرض محذوف'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+              statusChip('${o['status']}'),
+            ]),
+            const SizedBox(height: 10),
+            Text('الرقم المستهدف: ${o['target_phone']}'),
+            Text('المبلغ: ${dzd(o['amount'])}', style: const TextStyle(color: kRed, fontWeight: FontWeight.bold)),
+            Text('التاريخ: ${fmtDate(o['created_at'])}'),
+            if (o['expires_at'] != null && o['status'] != 'rejected') ...[
+              const SizedBox(height: 10),
+              Countdown(DateTime.parse('${o['expires_at']}')),
+            ],
+            const SizedBox(height: 16),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: '${o['target_phone']}'));
+                    Navigator.pop(s);
+                    toast(c, 'تم نسخ الرقم');
+                  },
+                  icon: const Icon(Icons.copy, size: 18),
+                  label: const Text('نسخ الرقم'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    Navigator.pop(s);
+                    if (o['offer_id'] == null) return toast(c, 'هذا العرض لم يعد متوفراً', err: true);
+                    if (!await confirm(c, 'إعادة الطلب', 'سيُخصم سعر العرض الحالي من محفظتك.')) return;
+                    if (c.mounted) {
+                      await run(c, () => sb.rpc('place_order', params: {'p_offer': o['offer_id'], 'p_target': o['target_phone']}), ok: 'تم إرسال طلبك بنجاح');
+                    }
+                  },
+                  child: const Text('إعادة الطلب'),
+                ),
+              ),
+            ]),
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => Column(children: [
         const Padding(padding: EdgeInsets.all(16), child: Text('طلباتي', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+        SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: [
+              for (final e in {'all': 'الكل', ...statusAr}.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChoiceChip(label: Text(e.value), selected: f == e.key, selectedColor: kRed, onSelected: (_) => setState(() => f = e.key)),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
         Expanded(
           child: LiveList(
             make: () => sb.from('orders').stream(primaryKey: ['id']).eq('user_id', sb.auth.currentUser!.id).order('created_at', ascending: false),
             empty: 'لا توجد طلبات بعد',
-            builder: (c, l) => ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              itemCount: l.length,
-              itemBuilder: (c, i) => orderTile(l[i]),
-            ),
+            builder: (c, l) {
+              final x = l.where((o) => f == 'all' || o['status'] == f).toList();
+              if (x.isEmpty) return const Center(child: Text('لا توجد طلبات بهذه الحالة', style: TextStyle(color: Colors.grey)));
+              return ListView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                itemCount: x.length,
+                itemBuilder: (c, i) => orderTile(x[i], onTap: () => details(c, x[i])),
+              );
+            },
           ),
         ),
       ]);
@@ -230,6 +325,27 @@ class _ProfileTabState extends State<ProfileTab> {
     if (mounted) setState(() => busy = false);
   }
 
+  Future<void> changePassword() async {
+    final pc = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: kCard,
+        title: const Text('تغيير كلمة المرور'),
+        content: TextField(controller: pc, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة (6 أحرف على الأقل)')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')),
+          ElevatedButton(onPressed: () => Navigator.pop(d, true), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (pc.text.length < 6) return toast(context, '6 أحرف على الأقل', err: true);
+    await run(context, () async {
+      await sb.auth.updateUser(UserAttributes(password: pc.text));
+    }, ok: 'تم تغيير كلمة المرور');
+  }
+
   @override
   Widget build(BuildContext context) => ProfileStream(
         builder: (c, p) {
@@ -256,6 +372,12 @@ class _ProfileTabState extends State<ProfileTab> {
                 subtitle: const Text('عدم تحميل صور جديدة'),
                 onChanged: setDataSaver,
               ),
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+              onPressed: changePassword,
+              icon: const Icon(Icons.key),
+              label: const Text('تغيير كلمة المرور'),
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(

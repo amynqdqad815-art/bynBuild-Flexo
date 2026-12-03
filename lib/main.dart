@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -123,6 +124,70 @@ Widget statusChip(String s) {
   );
 }
 
+class Countdown extends StatefulWidget {
+  final DateTime end;
+  const Countdown(this.end, {super.key});
+  @override
+  State<Countdown> createState() => _CountdownState();
+}
+
+class _CountdownState extends State<Countdown> {
+  Timer? t;
+  @override
+  void initState() {
+    super.initState();
+    t = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    t?.cancel();
+    super.dispose();
+  }
+
+  Widget cell(int v, String l) => Expanded(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(color: kCard2, borderRadius: BorderRadius.circular(10)),
+          child: Column(children: [
+            Text(v.toString().padLeft(2, '0'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: kRed)),
+            Text(l, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+          ]),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.end.difference(DateTime.now());
+    if (left.inSeconds <= 0) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: Colors.red.withOpacity(.15), borderRadius: BorderRadius.circular(10)),
+        child: const Text('انتهت صلاحية العرض', textAlign: TextAlign.center, style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+      );
+    }
+    final days = left.inDays;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Row(children: [
+        Icon(Icons.timer_outlined, size: 16, color: kRed),
+        SizedBox(width: 6),
+        Text('المدة المتبقية', style: TextStyle(color: Colors.grey, fontSize: 12)),
+      ]),
+      const SizedBox(height: 6),
+      Row(children: [
+        cell(days ~/ 30, 'شهر'),
+        cell(days % 30, 'يوم'),
+        cell(left.inHours % 24, 'ساعة'),
+        cell(left.inMinutes % 60, 'دقيقة'),
+      ]),
+    ]);
+  }
+}
+
 Widget orderTile(Json o, {VoidCallback? onTap}) => box(
       onTap: onTap,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -132,6 +197,10 @@ Widget orderTile(Json o, {VoidCallback? onTap}) => box(
         ]),
         const SizedBox(height: 8),
         Text('الرقم المستهدف: ${o['target_phone']}'),
+        if (o['expires_at'] != null && o['status'] != 'rejected') ...[
+          const SizedBox(height: 10),
+          Countdown(DateTime.parse('${o['expires_at']}')),
+        ],
         const SizedBox(height: 6),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Text(dzd(o['amount']), style: const TextStyle(color: kRed, fontWeight: FontWeight.bold)),

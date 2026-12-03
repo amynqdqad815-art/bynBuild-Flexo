@@ -17,6 +17,7 @@ create table public.offers (
   price numeric(12,2) not null check (price >= 0),
   data_size text,
   validity text,
+  validity_days int check (validity_days > 0),
   image_url text,
   status text not null default 'active' check (status in ('active','disabled')),
   created_at timestamptz not null default now()
@@ -28,6 +29,7 @@ create table public.orders (
   offer_title text,
   target_phone text not null,
   amount numeric(12,2) not null,
+  expires_at timestamptz,
   status text not null default 'pending' check (status in ('pending','accepted','processing','completed','rejected')),
   created_at timestamptz not null default now()
 );
@@ -75,8 +77,9 @@ begin
   if not found then raise exception 'offer_unavailable'; end if;
   if u.balance < o.price then raise exception 'insufficient_balance'; end if;
   update public.profiles set balance = balance - o.price where id = u.id;
-  insert into public.orders(user_id, offer_id, offer_title, target_phone, amount)
-    values (u.id, o.id, o.title, p_target, o.price) returning id into oid;
+  insert into public.orders(user_id, offer_id, offer_title, target_phone, amount, expires_at)
+    values (u.id, o.id, o.title, p_target, o.price,
+      case when o.validity_days is not null then now() + make_interval(days => o.validity_days) end) returning id into oid;
   insert into public.wallet_tx(user_id, amount, type, description)
     values (u.id, -o.price, 'order', 'طلب عرض: ' || o.title);
   return oid;
