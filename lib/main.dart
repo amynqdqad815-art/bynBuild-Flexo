@@ -474,8 +474,44 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
       );
 }
 
-class AuthGate extends StatelessWidget {
+String? _roleFor;
+
+void syncRole() {
+  final id = sb.auth.currentUser?.id;
+  if (id == null) {
+    _roleFor = null;
+    adminMode.value = false;
+    return;
+  }
+  if (_roleFor == id) return;
+  _roleFor = id;
+  sb.from('profiles').select('is_admin').eq('id', id).maybeSingle().then((r) {
+    if (r != null && r['is_admin'] == true) adminMode.value = true;
+  }).catchError((_) {});
+}
+
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  StreamSubscription<AuthState>? sub;
+
+  @override
+  void initState() {
+    super.initState();
+    syncRole();
+    sub = sb.auth.onAuthStateChange.listen((_) => syncRole());
+  }
+
+  @override
+  void dispose() {
+    sub?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => StreamBuilder<AuthState>(
         stream: sb.auth.onAuthStateChange,

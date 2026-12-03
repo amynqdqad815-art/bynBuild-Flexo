@@ -461,6 +461,14 @@ class _ProfileTabState extends State<ProfileTab> {
                 onChanged: setDataSaver,
               ),
             ),
+            if (p['is_admin'] == true) ...[
+              ElevatedButton.icon(
+                onPressed: () => adminMode.value = true,
+                icon: const Icon(Icons.admin_panel_settings),
+                label: const Text('لوحة الإدارة'),
+              ),
+              const SizedBox(height: 12),
+            ],
             SettingsStream(
               builder: (c, m) {
                 final s = (m['support'] ?? '').trim();

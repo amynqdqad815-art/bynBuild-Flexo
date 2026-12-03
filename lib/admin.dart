@@ -57,6 +57,11 @@ class _AdminHomeState extends State<AdminHome> {
           title: const Logo(size: 22),
           actions: [
             IconButton(
+              tooltip: 'عرض كمستخدم',
+              icon: const Icon(Icons.person_outline),
+              onPressed: () => adminMode.value = false,
+            ),
+            IconButton(
               tooltip: 'الإعدادات',
               icon: const Icon(Icons.settings),
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage())),
