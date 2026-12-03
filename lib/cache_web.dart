@@ -24,7 +24,6 @@ class CachedImg extends StatelessWidget {
           height: h,
           width: double.infinity,
           fit: BoxFit.cover,
-          webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
           errorBuilder: (_, __, ___) => ph,
           loadingBuilder: (c, w, p) => p == null ? w : SizedBox(height: h, child: const Center(child: CircularProgressIndicator(color: Color(0xFFE50914)))),
         );
