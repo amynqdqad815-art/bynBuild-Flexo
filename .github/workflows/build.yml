@@ -1,4 +1,4 @@
-name: Build APK
+name: Build APK and Web
 on:
   push:
   workflow_dispatch:
@@ -16,23 +16,36 @@ jobs:
           flutter-version: '3.24.5'
           channel: stable
           cache: true
-      - name: Generate Android platform
+      - name: Generate platforms
         run: |
-          mkdir -p /tmp/src && cp -r lib assets android_res pubspec.yaml /tmp/src/
-          flutter create --platforms=android --project-name flexo --org com.flexo .
+          mkdir -p /tmp/src && cp -r lib assets android_res web_res pubspec.yaml /tmp/src/
+          flutter create --platforms=android,web --project-name flexo --org com.flexo .
           rm -rf test lib
           cp -r /tmp/src/lib . && cp /tmp/src/pubspec.yaml .
           cp -r /tmp/src/android_res/. android/app/src/main/res/
+          cp -r /tmp/src/web_res/. web/
           M=android/app/src/main/AndroidManifest.xml
           grep -q android.permission.INTERNET $M || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' $M
           sed -i 's#android:label="[^"]*"#android:label="FLEXO"#' $M
+          sed -i 's|<title>[^<]*</title>|<title>FLEXO</title>|' web/index.html
+          sed -i 's|<head>|<head><style>body{background:#0A0A0A}</style>|' web/index.html
+          sed -i 's|"name": "flexo"|"name": "FLEXO"|; s|"short_name": "flexo"|"short_name": "FLEXO"|; s|"background_color": "#[0-9A-Fa-f]*"|"background_color": "#0A0A0A"|; s|"theme_color": "#[0-9A-Fa-f]*"|"theme_color": "#E50914"|' web/manifest.json
       - run: flutter pub get
-      - name: Build
+      - name: Build APK
         run: >
           flutter build apk --release
+          --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }}
+          --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+      - name: Build Web
+        run: >
+          flutter build web --release
           --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }}
           --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: FLEXO-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FLEXO-web
+          path: build/web

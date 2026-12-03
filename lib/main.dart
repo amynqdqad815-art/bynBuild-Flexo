@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -49,7 +48,7 @@ String fmtDate(dynamic v) {
 
 String errMsg(Object e) {
   final s = e.toString();
-  if (e is SocketException || s.contains('SocketException') || s.contains('ClientException') || s.contains('Failed host lookup')) {
+  if (s.contains('SocketException') || s.contains('XMLHttpRequest') || s.contains('ClientException') || s.contains('Failed host lookup')) {
     return 'لا يوجد اتصال بالإنترنت';
   }
   const m = {
