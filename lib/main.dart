@@ -202,6 +202,15 @@ Widget orderTile(Json o, {VoidCallback? onTap}) => box(
           const SizedBox(height: 10),
           Countdown(DateTime.parse('${o['expires_at']}')),
         ],
+        if ((o['admin_note'] ?? '').toString().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: kCard2, borderRadius: BorderRadius.circular(8)),
+            child: Text('ملاحظة الإدارة: ${o['admin_note']}', style: const TextStyle(fontSize: 12)),
+          ),
+        ],
         const SizedBox(height: 6),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Text(dzd(o['amount']), style: const TextStyle(color: kRed, fontWeight: FontWeight.bold)),
@@ -291,6 +300,22 @@ class _LiveListState extends State<LiveList> {
           if (snap.data!.isEmpty) return Center(child: Text(widget.empty, style: const TextStyle(color: Colors.grey)));
           return widget.builder(c, snap.data!);
         },
+      );
+}
+
+class SettingsStream extends StatefulWidget {
+  final Widget Function(BuildContext, Map<String, String>) builder;
+  const SettingsStream({super.key, required this.builder});
+  @override
+  State<SettingsStream> createState() => _SettingsStreamState();
+}
+
+class _SettingsStreamState extends State<SettingsStream> {
+  late final Stream<List<Json>> s = sb.from('settings').stream(primaryKey: ['key']);
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<Json>>(
+        stream: s,
+        builder: (c, sn) => widget.builder(c, {for (final r in (sn.data ?? <Json>[])) '${r['key']}': '${r['value'] ?? ''}'}),
       );
 }
 

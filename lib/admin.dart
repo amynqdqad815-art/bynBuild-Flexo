@@ -57,6 +57,11 @@ class _AdminHomeState extends State<AdminHome> {
           title: const Logo(size: 22),
           actions: [
             IconButton(
+              tooltip: 'الإعدادات',
+              icon: const Icon(Icons.settings),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage())),
+            ),
+            IconButton(
               tooltip: 'بطاقات الرصيد',
               icon: const Icon(Icons.card_giftcard),
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CardsPage())),
@@ -82,6 +87,82 @@ class _AdminHomeState extends State<AdminHome> {
             NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'الأرصدة'),
           ],
         ),
+      );
+}
+
+Future<String?> askNote(BuildContext c, String title, String msg) async {
+  final ctl = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: c,
+    builder: (d) => AlertDialog(
+      backgroundColor: kCard,
+      title: Text(title),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(msg),
+        const SizedBox(height: 12),
+        TextField(controller: ctl, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظة للعميل (اختياري)')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')),
+        ElevatedButton(onPressed: () => Navigator.pop(d, true), child: const Text('تأكيد')),
+      ],
+    ),
+  );
+  return ok == true ? ctl.text.trim() : null;
+}
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  final ann = TextEditingController(), sup = TextEditingController();
+  bool loading = true, busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final r = await sb.from('settings').select();
+      for (final x in r) {
+        if (x['key'] == 'announcement') ann.text = '${x['value'] ?? ''}';
+        if (x['key'] == 'support') sup.text = '${x['value'] ?? ''}';
+      }
+    } catch (e) {
+      if (mounted) toast(context, errMsg(e), err: true);
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> save() async {
+    setState(() => busy = true);
+    await run(context, () async {
+      await sb.from('settings').upsert([
+        {'key': 'announcement', 'value': ann.text.trim()},
+        {'key': 'support', 'value': sup.text.trim()},
+      ]);
+    }, ok: 'تم الحفظ');
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('الإعدادات')),
+        body: loading
+            ? const Center(child: CircularProgressIndicator(color: kRed))
+            : ListView(padding: const EdgeInsets.all(16), children: [
+                TextField(controller: ann, maxLines: 3, decoration: const InputDecoration(labelText: 'رسالة إعلان تظهر لكل المستخدمين (اتركها فارغة لإخفائها)')),
+                const SizedBox(height: 14),
+                TextField(controller: sup, decoration: const InputDecoration(labelText: 'وسيلة التواصل مع الإدارة (رقم أو واتساب)')),
+                const SizedBox(height: 20),
+                ElevatedButton(onPressed: busy ? null : save, child: const Text('حفظ')),
+              ]),
       );
 }
 
@@ -543,6 +624,7 @@ class OrderPage extends StatelessWidget {
                   Text('الرقم المستهدف: ${o['target_phone']}'),
                   Text('المبلغ: ${dzd(o['amount'])}', style: const TextStyle(color: kRed, fontWeight: FontWeight.bold)),
                   Text('التاريخ: ${fmtDate(o['created_at'])}'),
+                  if ((o['admin_note'] ?? '').toString().isNotEmpty) Text('ملاحظة الإدارة: ${o['admin_note']}', style: const TextStyle(color: Colors.orange)),
                   const SizedBox(height: 6),
                   FutureBuilder<Json?>(
                     future: sb.from('profiles').select('phone,name').eq('id', o['user_id']).maybeSingle(),
@@ -570,8 +652,9 @@ class OrderPage extends StatelessWidget {
                       style: e.key == 'rejected' ? ElevatedButton.styleFrom(backgroundColor: Colors.grey.shade800) : null,
                       onPressed: () async {
                         final msg = e.key == 'rejected' ? 'سيتم رفض الطلب وإرجاع المبلغ إلى محفظة العميل.' : 'تغيير الحالة إلى "${e.value}"؟';
-                        if (await confirm(c, e.value, msg) && c.mounted) {
-                          await run(c, () => sb.rpc('admin_set_order_status', params: {'p_order': id, 'p_status': e.key}), ok: 'تم تحديث الحالة');
+                        final note = await askNote(c, e.value, msg);
+                        if (note != null && c.mounted) {
+                          await run(c, () => sb.rpc('admin_set_order_status', params: {'p_order': id, 'p_status': e.key, 'p_note': note}), ok: 'تم تحديث الحالة');
                         }
                       },
                       child: Text(e.key == 'accepted' ? 'قبول الطلب' : e.key == 'rejected' ? 'رفض الطلب' : e.key == 'completed' ? 'إتمام الطلب' : 'قيد المعالجة'),
@@ -721,6 +804,7 @@ class BalancesTab extends StatefulWidget {
 
 class _BalancesTabState extends State<BalancesTab> {
   Map<String, String> phones = {};
+  String tf = 'all';
 
   @override
   void initState() {
@@ -761,15 +845,34 @@ class _BalancesTabState extends State<BalancesTab> {
             ),
           ]),
         ),
+        SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: [
+              for (final e in {'all': 'الكل', 'topup': 'شحن', 'deduct': 'خصم', 'order': 'طلبات', 'refund': 'استرجاع'}.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChoiceChip(label: Text(e.value), selected: tf == e.key, selectedColor: kRed, onSelected: (_) => setState(() => tf = e.key)),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
         Expanded(
           child: LiveList(
             make: () => sb.from('wallet_tx').stream(primaryKey: ['id']).order('created_at', ascending: false).limit(200),
             empty: 'لا توجد عمليات',
-            builder: (c, l) => ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              itemCount: l.length,
-              itemBuilder: (c, i) => txTile(l[i], phone: phones[l[i]['user_id']] ?? '—'),
-            ),
+            builder: (c, l) {
+              final x = l.where((t) => tf == 'all' || t['type'] == tf).toList();
+              if (x.isEmpty) return const Center(child: Text('لا توجد عمليات', style: TextStyle(color: Colors.grey)));
+              return ListView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                itemCount: x.length,
+                itemBuilder: (c, i) => txTile(x[i], phone: phones[x[i]['user_id']] ?? '—'),
+              );
+            },
           ),
         ),
       ]);

@@ -37,6 +37,7 @@ class OffersTab extends StatefulWidget {
 
 class _OffersTabState extends State<OffersTab> {
   String q = '';
+  String sort = 'asc';
   @override
   Widget build(BuildContext context) => Column(children: [
         ProfileStream(
@@ -53,12 +54,35 @@ class _OffersTabState extends State<OffersTab> {
             ]),
           ),
         ),
+        SettingsStream(
+          builder: (c, m) => (m['announcement'] ?? '').trim().isEmpty
+              ? const SizedBox.shrink()
+              : Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: kRed.withOpacity(.12), borderRadius: BorderRadius.circular(12), border: Border.all(color: kRed.withOpacity(.5))),
+                  child: Row(children: [
+                    const Icon(Icons.campaign, color: kRed),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(m['announcement']!.trim())),
+                  ]),
+                ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: TextField(
             onChanged: (v) => setState(() => q = v.trim()),
             decoration: const InputDecoration(hintText: 'ابحث عن عرض', prefixIcon: Icon(Icons.search)),
           ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(children: [
+            ChoiceChip(label: const Text('الأرخص أولاً'), selected: sort == 'asc', selectedColor: kRed, onSelected: (_) => setState(() => sort = 'asc')),
+            const SizedBox(width: 8),
+            ChoiceChip(label: const Text('الأغلى أولاً'), selected: sort == 'desc', selectedColor: kRed, onSelected: (_) => setState(() => sort = 'desc')),
+          ]),
         ),
         Expanded(
           child: LiveList(
@@ -68,6 +92,7 @@ class _OffersTabState extends State<OffersTab> {
             builder: (c, l) {
               saveOffers(l);
               final f = l.where((o) => '${o['title']} ${o['data_size']} ${o['validity']}'.contains(q)).toList();
+              f.sort((a, b) => sort == 'asc' ? ((a['price'] as num).compareTo(b['price'] as num)) : ((b['price'] as num).compareTo(a['price'] as num)));
               if (f.isEmpty) return const Center(child: Text('لا توجد نتائج', style: TextStyle(color: Colors.grey)));
               return ListView.builder(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -92,12 +117,23 @@ Widget infoChip(IconData i, String t) => Container(
       ]),
     );
 
+Future<num?> _myBalance() async {
+  try {
+    final r = await sb.from('profiles').select('balance').eq('id', sb.auth.currentUser!.id).single();
+    return r['balance'] as num;
+  } catch (_) {
+    return null;
+  }
+}
+
 class OfferCard extends StatelessWidget {
   final Json o;
   const OfferCard(this.o, {super.key});
 
   Future<void> order(BuildContext c) async {
     final ctl = TextEditingController(text: myPhone());
+    final num? bal = await _myBalance();
+    final num price = (o['price'] as num?) ?? 0;
     final ok = await showDialog<bool>(
       context: c,
       builder: (d) => AlertDialog(
@@ -105,6 +141,11 @@ class OfferCard extends StatelessWidget {
         title: Text('طلب ${o['title']}'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('السعر: ${dzd(o['price'])}', style: const TextStyle(color: kRed, fontWeight: FontWeight.bold)),
+          if (bal != null) ...[
+            const SizedBox(height: 4),
+            Text('رصيدك: ${dzd(bal)}'),
+            Text(bal >= price ? 'الرصيد بعد الطلب: ${dzd(bal - price)}' : 'رصيدك غير كافٍ، اشحن محفظتك أولاً', style: TextStyle(color: bal >= price ? Colors.grey : Colors.redAccent)),
+          ],
           const SizedBox(height: 12),
           TextField(
             controller: ctl,
@@ -117,7 +158,7 @@ class OfferCard extends StatelessWidget {
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')),
-          ElevatedButton(onPressed: () => Navigator.pop(d, true), child: const Text('تأكيد الطلب')),
+          ElevatedButton(onPressed: (bal != null && bal < price) ? null : () => Navigator.pop(d, true), child: const Text('تأكيد الطلب')),
         ],
       ),
     );
@@ -186,6 +227,7 @@ class _OrdersTabState extends State<OrdersTab> {
             Text('الرقم المستهدف: ${o['target_phone']}'),
             Text('المبلغ: ${dzd(o['amount'])}', style: const TextStyle(color: kRed, fontWeight: FontWeight.bold)),
             Text('التاريخ: ${fmtDate(o['created_at'])}'),
+            if ((o['admin_note'] ?? '').toString().isNotEmpty) Text('ملاحظة الإدارة: ${o['admin_note']}', style: const TextStyle(color: Colors.orange)),
             if (o['expires_at'] != null && o['status'] != 'rejected') ...[
               const SizedBox(height: 10),
               Countdown(DateTime.parse('${o['expires_at']}')),
@@ -418,6 +460,29 @@ class _ProfileTabState extends State<ProfileTab> {
                 subtitle: const Text('عدم تحميل صور جديدة'),
                 onChanged: setDataSaver,
               ),
+            ),
+            SettingsStream(
+              builder: (c, m) {
+                final s = (m['support'] ?? '').trim();
+                if (s.isEmpty) return const SizedBox.shrink();
+                return box(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: s));
+                    toast(c, 'تم النسخ');
+                  },
+                  child: Row(children: [
+                    const Icon(Icons.support_agent, color: kRed),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('التواصل مع الإدارة', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                        Text(s, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      ]),
+                    ),
+                    const Icon(Icons.copy, size: 18),
+                  ]),
+                );
+              },
             ),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
